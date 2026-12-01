@@ -1,0 +1,12 @@
+# Paylaşımlı (Apache) sunucu ayarları
+
+# Yapay zekâ çalışma zamanı dosyalarının doğru türle sunulması
+AddType application/wasm .wasm
+AddType text/javascript .mjs
+
+# Modelin birden çok işlemci çekirdeğinde çalışabilmesi için "cross-origin isolation".
+# Sunucunuz mod_headers desteklemiyorsa bu blok yok sayılır; analiz tek çekirdekle yine çalışır.
+<IfModule mod_headers.c>
+  Header set Cross-Origin-Opener-Policy "same-origin"
+  Header set Cross-Origin-Embedder-Policy "credentialless"
+</IfModule>

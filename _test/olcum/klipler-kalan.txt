@@ -1,0 +1,12 @@
+adl-05-cam0
+adl-07-cam0
+adl-09-cam0
+adl-12-cam0
+adl-14-cam0
+adl-16-cam0
+adl-10-cam0
+adl-11-cam0
+adl-21-cam0
+adl-22-cam0
+adl-30-cam0
+adl-33-cam0

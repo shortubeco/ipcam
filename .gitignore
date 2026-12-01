@@ -1,0 +1,20 @@
+# Veri setleri ve ölçüm çıktıları (lisans gereği dağıtılmaz, çok büyük)
+/_test/**
+!/_test/*/
+!/_test/**/*.js
+!/_test/**/*.mjs
+!/_test/**/*.sh
+!/_test/**/*.txt
+!/_test/dusme-sahte.webm
+/_test/urfd/
+/_test/urfd-rgb/
+/_test/kavga/itu/
+/_test/kavga/airtlab/
+/_test/kavga/kontrol/
+
+# Sayfada kullanılmayan büyük modeller (onnx-community/dfine_*_obj2coco)
+/models/dfine_s_obj2coco.onnx
+/models/dfine_m_obj2coco.onnx
+
+# Office geçici dosyaları
+~$*

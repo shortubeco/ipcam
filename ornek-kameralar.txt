@@ -1,0 +1,17 @@
+https://opencctv.org/cameras/turkiye/istanbul/arnavutkoy/arnavutkoy-karaburun-harbor-path-139406?utm_source=chatgpt.com
+https://opencctv.org/cameras/turkiye/istanbul/arnavutkoy/arnavutkoy-hadimkoy-road-traffic-139455?utm_source=chatgpt.com
+https://opencctv.org/cameras/turkiye/istanbul/arnavutkoy/arnavutkoy-karaburun-harbor-view-139458?utm_source=chatgpt.com
+
+--- Seattle (SDOT) halka acik canli kameralar - prototip icin ---
+Uygulama (index.html) dordunu de gosterir; hangilerinin analiz edilecegi sayfadan secilir. Canli izleme ve analiz icin: bu klasorde "php -S 127.0.0.1:8123" calistirip http://127.0.0.1:8123/ adresini acin.
+Resmi harita sayfasi: https://web.seattle.gov/Travelers/
+
+Canli yayin adresleri (HLS, 720x480, ~1 Mbps):
+1) 1st Ave & Stewart St
+   https://61e0c5d388c2e.streamlock.net/live/1_Stewart_NS.stream/playlist.m3u8
+2) 1st Ave & Union St
+   https://61e0c5d388c2e.streamlock.net/live/1_Union_NS.stream/playlist.m3u8
+3) 4th Ave & Pine St
+   https://61e0c5d388c2e.streamlock.net/live/4_Pine.stream/playlist.m3u8
+4) 5th Ave & Pine St
+   https://61e0c5d388c2e.streamlock.net/live/5_Pine_NS.stream/playlist.m3u8

@@ -1,0 +1,622 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Canlı Kameralar</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 16px; background: #111418; color: #e6e9ee; font: 15px/1.4 system-ui, sans-serif; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 0; }
+  #analizDurum { color: #9aa4b2; font-size: 13px; margin: 0; }
+  .ust { display: flex; flex-direction: column; gap: 8px; margin: 0 0 12px; }
+  .secenekler { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; font-size: 14px; }
+  .secenekler .etiket { color: #9aa4b2; }
+  .cam .islenmiyor { color: #9aa4b2; font-size: 12px; margin-left: 6px; }
+  #yukleniyor { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center;
+                justify-content: center; gap: 14px; background: rgba(17, 20, 24, 0.92); font-size: 18px; }
+  #yukleniyor[hidden] { display: none; }
+  #yukleniyor .model-adi { margin-top: -6px; color: #9aa4b2; font-size: 14px; text-align: center; }
+  .donen { width: 36px; height: 36px; border: 3px solid #2a313c; border-top-color: #60a5fa; border-radius: 50%;
+           animation: don 0.9s linear infinite; }
+  @keyframes don { to { transform: rotate(360deg); } }
+  .secenekler label { display: flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
+  .secenekler input { width: 16px; height: 16px; margin: 0; cursor: pointer; }
+  #analizDurum.hata { color: #f87171; }
+  .duzen { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; align-items: start; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .cam { background: #1b2028; border-radius: 8px; overflow: hidden; border: 3px solid #ef4444; } /* işlenmiyor: kırmızı */
+  .cam.islenir { border-color: #22c55e; }                                                        /* işleniyor: yeşil */
+  .cam header { display: flex; justify-content: space-between; gap: 8px; padding: 8px 12px; }
+  .ekran { position: relative; }
+  .ekran video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; }
+  .ekran canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .durum { color: #9aa4b2; font-size: 13px; white-space: nowrap; }
+  .durum.canli { color: #4ade80; }
+  .durum.hata { color: #f87171; }
+
+  .alarmlar { background: #1b2028; border-radius: 8px; padding: 12px; position: sticky; top: 16px;
+              max-height: calc(100vh - 32px); display: flex; flex-direction: column; box-sizing: border-box; }
+  .alarmlar header { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .rozet { background: #f43f5e; color: #fff; border-radius: 999px; padding: 0 8px; font-size: 13px; font-weight: 600; }
+  #alarmListesi { list-style: none; margin: 0; padding: 0; overflow-y: auto; min-height: 0; }
+  #alarmListesi li { display: grid; grid-template-columns: 48px 58px 1fr; align-items: center; gap: 10px; padding: 6px 4px; border-top: 1px solid #2a313c; }
+  .tur { font-size: 12px; font-weight: 600; text-align: center; border-radius: 4px; padding: 1px 0; color: #111418; }
+  .tur.yaya { background: #f43f5e; }
+  .tur.arac { background: #fb923c; }
+  .tur.dusme { background: #c084fc; }
+  .tur.bayilma { background: #e879f9; }
+  .secenekler input[type="file"] { width: auto; height: auto; font-size: 13px; }
+  .adet { color: #9aa4b2; font-size: 13px; }
+  #alarmListesi li:first-child { border-top: 0; }
+  #alarmListesi .saat { font-variant-numeric: tabular-nums; font-weight: 600; }
+  #alarmListesi li.yeni { animation: vurgu 2.5s ease-out; }
+  @keyframes vurgu { from { background: rgba(244, 63, 94, 0.35); } to { background: transparent; } }
+  .bos { color: #9aa4b2; }
+  @media (max-width: 900px) {
+    .duzen { grid-template-columns: 1fr; }
+    .alarmlar { position: static; max-height: 360px; }
+  }
+  @media (max-width: 560px) { .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div id="yukleniyor" role="status" aria-live="polite"><div class="donen"></div>Yapay zekâ modeli yükleniyor…<div class="model-adi">D-FINE nano (COCO) · dfine_n_coco.onnx<br>RTMPose-t (vücut iskeleti) · rtmpose-t_body7.onnx</div></div>
+<h1>Canlı Kameralar (Seattle SDOT)</h1>
+<div class="ust">
+  <div class="secenekler" role="group" aria-label="Tespit seçenekleri">
+    <label><input type="checkbox" id="secYaya"> Yaya tespiti</label>
+    <label><input type="checkbox" id="secArac"> Araç tespiti</label>
+    <label><input type="checkbox" id="secDusme"> Düşme / bayılma tespiti</label>
+    <label><span class="etiket">Test videosu:</span> <input type="file" id="testVideo" accept="video/*"></label>
+  </div>
+  <div class="secenekler" id="kameraSecimi" role="group" aria-label="İşlenen kameralar">
+    <span class="etiket">İşlenen kameralar:</span>
+  </div>
+  <p id="analizDurum">Analiz hazırlanıyor…</p>
+</div>
+<div class="duzen">
+  <div class="grid" id="grid"></div>
+
+  <section class="alarmlar">
+    <header><h2>Tespitler</h2><span class="rozet" id="alarmSayisi">0</span></header>
+    <p class="bos" id="bosMesaj">Henüz tespit yok.</p>
+    <ol id="alarmListesi"></ol>
+  </section>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
+<script src="yuruyus.js"></script>
+<script src="dusme.js"></script>
+<script>
+// ---------------------------------------------------------------- Kameralar
+const SUNUCU = "https://61e0c5d388c2e.streamlock.net/live/";
+const KAMERALAR = [
+  { ad: "1st Ave & Stewart St", akis: "1_Stewart_NS" },
+  { ad: "1st Ave & Union St",   akis: "1_Union_NS" },
+  { ad: "4th Ave & Pine St",    akis: "4_Pine" },
+  { ad: "5th Ave & Pine St",    akis: "5_Pine_NS" },
+];
+// Sayfa her açıldığında işlenecek kameralar
+const VARSAYILAN_ISLENEN = ["1_Stewart_NS"];
+
+// ---------------------------------------------------------------- Analiz ayarları
+const MODEL_URL = "models/dfine_n_coco.onnx"; // D-FINE nano (COCO, Apache 2.0) — değişirse yükleme ekranındaki adı da güncelleyin
+const POZ_MODEL_URL = "models/rtmpose-t_body7.onnx"; // RTMPose-t (MMPose, Apache 2.0) — değişirse yükleme ekranındaki adı da güncelleyin
+const POZ_EN_FAZLA = 3;      // bir analizde iskeleti çıkarılacak en fazla kişi (her biri ~135 ms, işlemcide)
+const GIRDI = 480;           // model girişi (hareketli bölgeden kesilen kare bu boyuta büyütülür)
+const GRI_W = 320, GRI_H = 180; // hareket ölçümü için küçültülmüş gri kare
+const ORNEK_MS = 250;        // gri kare örnekleme aralığı
+const GERI_SN = 0.5;         // hareket, bu kadar önceki kareyle karşılaştırılarak ölçülür
+const AKTIF_SN = 2;          // son bu kadar saniyede sahnede hareket yoksa kamera analiz edilmez
+
+// Tespit türleri. siniflar: COCO sınıf numaraları (0 kişi, 2 araba, 3 motosiklet, 5 otobüs, 7 kamyon).
+// takip: yuruyus.js'deki takipçi ayarları. Araçlar hızlı geçtiği için tek görülmede (ONAY 1)
+// kaydedilir ve eşleşme yarıçapı araç hızına göre geniştir.
+const TURLER = {
+  yaya: { etiket: "Yaya", siniflar: [0], esik: 0.3, renk: "#f43f5e", yazi: "yürüyor", takip: {} },
+  arac: { etiket: "Araç", siniflar: [2, 3, 5, 7], esik: 0.4, renk: "#fb923c", yazi: "araç",
+          takip: { ONAY: 1, ESLESME_TABAN: 1.5, ESLESME_HIZ: 6, UNUTMA_SN: 4 } },
+};
+
+// Düşme/bayılma olayları (alarm listesindeki etiketler). Kişi tespiti TURLER.yaya ile yapılır.
+const OLAYLAR = { dusme: { etiket: "Düşme" }, bayilma: { etiket: "Bayılma" } };
+
+// Seçenekler: sayfa her açıldığında yalnızca yaya tespiti açık başlar
+const secim = { yaya: true, arac: false, dusme: false };
+for (const [tur, kutu] of [["yaya", "secYaya"], ["arac", "secArac"], ["dusme", "secDusme"]]) {
+  const el = document.getElementById(kutu);
+  el.checked = !!secim[tur];
+  el.addEventListener("change", () => {
+    secim[tur] = el.checked;
+    durumGuncelle();
+  });
+}
+const acikTurler = () => Object.keys(TURLER).filter(t => secim[t]);
+const analizAcik = () => acikTurler().length > 0 || secim.dusme;
+
+const grid = document.getElementById("grid");
+const kameraSecimi = document.getElementById("kameraSecimi");
+const islenenler = VARSAYILAN_ISLENEN;
+const kameralar = KAMERALAR.map(kur);
+
+function islemeAyarla(k, acik) {
+  k.islenir = acik;
+  k.islenmiyorEl.hidden = acik;
+  k.kart.classList.toggle("islenir", acik);
+  if (!acik) { // eski analiz durumunu temizle; açılınca hareket ölçümü sıfırdan başlar
+    k.griTampon = []; k.sonHareket = -Infinity; k.sonKutular = []; k.sonKesit = null;
+    k.dusmeTakipci = new Dusme.DusmeTakipci();
+    ciz(k);
+  }
+}
+
+function kur(kamera) {
+  const url = SUNUCU + kamera.akis + ".stream/playlist.m3u8";
+  const kutu = document.createElement("div");
+  kutu.className = "cam";
+  const baslik = document.createElement("header");
+  const ad = document.createElement("span");
+  ad.textContent = kamera.ad;
+  const islenmiyorEl = document.createElement("span");
+  islenmiyorEl.className = "islenmiyor";
+  islenmiyorEl.textContent = "· işlenmiyor";
+  ad.append(islenmiyorEl);
+  const durum = document.createElement("span");
+  durum.className = "durum";
+  durum.textContent = "Bağlanıyor…";
+  baslik.append(ad, durum);
+
+  const ekran = document.createElement("div");
+  ekran.className = "ekran";
+  const video = document.createElement("video");
+  video.muted = true;
+  video.autoplay = true;
+  video.playsInline = true;
+  video.controls = true;
+  video.crossOrigin = "anonymous"; // kareleri analiz için okuyabilmek adına
+  const katman = document.createElement("canvas");
+  ekran.append(video, katman);
+  kutu.append(baslik, ekran);
+  if (kamera.test) grid.prepend(kutu); else grid.append(kutu);
+
+  const durumYaz = (metin, sinif) => { durum.textContent = metin; durum.className = "durum " + (sinif || ""); };
+  video.addEventListener("playing", () => durumYaz("● Canlı", "canli"));
+  video.addEventListener("waiting", () => durumYaz("Yükleniyor…"));
+
+  if (kamera.dosya) {
+    video.src = kamera.dosya; // test videosu: başa sararak sürekli oynar
+    video.loop = true;
+    video.addEventListener("error", () => durumYaz("Video açılamadı", "hata"));
+  } else if (window.Hls && Hls.isSupported()) {
+    const hls = new Hls();
+    hls.loadSource(url);
+    hls.attachMedia(video);
+    hls.on(Hls.Events.ERROR, (olay, veri) => {
+      if (!veri.fatal) return;
+      durumYaz("Yayın alınamadı, yeniden deneniyor…", "hata");
+      if (veri.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
+      else setTimeout(() => hls.loadSource(url), 5000);
+    });
+  } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+    video.src = url; // Safari HLS'i kendisi oynatır
+  } else {
+    durumYaz("Bu tarayıcı HLS oynatamıyor", "hata");
+  }
+
+  const griTuval = document.createElement("canvas");
+  griTuval.width = GRI_W; griTuval.height = GRI_H;
+
+  const k = {
+    ...kamera, video, katman, islenmiyorEl, kart: kutu, islenir: false,
+    griCtx: griTuval.getContext("2d", { willReadFrequently: true }),
+    griTampon: [],          // [{ t, kare }] son ~2 sn
+    sonHareket: -Infinity,  // sahnede son hareket görülen an
+    takipciler: Object.fromEntries(Object.entries(TURLER).map(([t, a]) => [t, new Yuruyus.YuruyusTakipci(a.takip)])),
+    dusmeTakipci: new Dusme.DusmeTakipci(),
+    sonKutular: [], sonKesit: null, sonAnaliz: -Infinity, kesitSira: 0,
+  };
+
+  // "İşlenen kameralar" onay kutusu
+  const etiket = document.createElement("label");
+  const kutucuk = document.createElement("input");
+  kutucuk.type = "checkbox";
+  kutucuk.checked = islenenler.includes(kamera.akis) || !!kamera.test;
+  k.etiket = etiket;
+  etiket.append(kutucuk, " " + kamera.ad);
+  kameraSecimi.append(etiket);
+  kutucuk.addEventListener("change", () => {
+    islemeAyarla(k, kutucuk.checked);
+    durumGuncelle();
+  });
+  k.islenir = kutucuk.checked;
+  islenmiyorEl.hidden = k.islenir;
+  kutu.classList.toggle("islenir", k.islenir);
+  return k;
+}
+
+let simdi = () => performance.now() / 1000; // ölçüm betikleri video zamanına bağlamak için değiştirebilir (_test/olcum)
+const bekle = ms => new Promise(r => setTimeout(r, ms));
+const oynuyor = k => k.video.readyState >= 2 && !k.video.paused && k.video.videoWidth > 0;
+
+// ---------------------------------------------------------------- Gri kare ve sahne hareketi
+function griKare(k) {
+  k.griCtx.drawImage(k.video, 0, 0, GRI_W, GRI_H);
+  const d = k.griCtx.getImageData(0, 0, GRI_W, GRI_H).data;
+  const veri = new Uint8Array(GRI_W * GRI_H);
+  for (let i = 0; i < veri.length; i++) veri[i] = (d[4 * i] * 77 + d[4 * i + 1] * 150 + d[4 * i + 2] * 29) >> 8;
+  return { w: GRI_W, h: GRI_H, veri };
+}
+
+setInterval(() => {
+  const t = simdi();
+  for (const k of kameralar) {
+    if (!k.islenir || !oynuyor(k)) continue;
+    const kare = griKare(k);
+    const onceki = k.griTampon[k.griTampon.length - 1];
+    if (onceki) {
+      let degisen = 0;
+      for (let i = 0; i < kare.veri.length; i++) if (Math.abs(kare.veri[i] - onceki.kare.veri[i]) > Yuruyus.AYAR.FARK_ESIGI) degisen++;
+      if (degisen > 30) k.sonHareket = t;
+    }
+    k.griTampon.push({ t, kare });
+    if (k.griTampon.length > 8) k.griTampon.shift();
+    if (t - k.sonAnaliz > 6 && (k.sonKutular.length || k.sonKesit)) { k.sonKutular = []; k.sonKesit = null; ciz(k); } // eski çizimleri sil
+  }
+}, ORNEK_MS);
+
+// ---------------------------------------------------------------- Model
+const analizDurum = document.getElementById("analizDurum");
+const tespitTuval = document.createElement("canvas");
+tespitTuval.width = GIRDI; tespitTuval.height = GIRDI;
+const tespitCtx = tespitTuval.getContext("2d", { willReadFrequently: true });
+let oturum = null;      // D-FINE (nesne tespiti)
+let pozOturum = null;   // RTMPose-t (vücut iskeleti)
+let hizlandirici = "";  // "GPU (WebGPU)" ya da "işlemci"
+
+function betikYukle(src) {
+  return new Promise((tamam, hata) => {
+    const s = document.createElement("script");
+    s.src = src;
+    s.onload = tamam;
+    s.onerror = () => hata(new Error(src + " yüklenemedi"));
+    document.head.append(s);
+  });
+}
+
+async function webgpuVarMi() {
+  try { return !!(navigator.gpu && await navigator.gpu.requestAdapter()); } catch (e) { return false; }
+}
+
+// WebGPU varsa model ekran kartında çalışır (çok daha hızlı). Yoksa ya da GPU'da
+// başlatılamazsa işlemcide (WebAssembly) çalışır. Her iki yolda da ilk çalıştırma
+// boş bir kareyle yapılır ki hata varsa analiz başlamadan ortaya çıksın.
+async function modeliYukle() {
+  const gpu = await webgpuVarMi();
+  // ONNX Runtime Web 1.31.1. WebGPU sürümü ~29 MB, işlemci sürümü ~15 MB; yalnızca gerekeni indir.
+  // (1.20.1'in WebGPU desteği bu modeldeki MaxPool katmanını çalıştıramıyordu.)
+  await betikYukle(gpu ? "lib/ort/ort.webgpu.min.js" : "lib/ort/ort.wasm.min.js");
+  ort.env.wasm.wasmPaths = new URL("lib/ort/", location.href).href;
+  ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
+  if (!gpu) ort.env.wasm.proxy = true; // işlemcide modeli ayrı bir worker'da çalıştır, videolar takılmasın
+
+  // Oturumu açar ve boş bir girdiyle bir kez çalıştırır. Dönüş: [oturum, "GPU (WebGPU)" | "işlemci"]
+  async function oturumAc(url, girdiAdi, boyut) {
+    const bos = () => new ort.Tensor("float32", new Float32Array(boyut.reduce((a, b) => a * b, 1)), boyut);
+    if (gpu) {
+      try {
+        const s = await ort.InferenceSession.create(url, { executionProviders: ["webgpu"] });
+        await s.run({ [girdiAdi]: bos() });
+        return [s, "GPU (WebGPU)"];
+      } catch (e) {
+        console.warn(url + " WebGPU ile başlatılamadı, işlemciye geçiliyor:", e);
+      }
+    }
+    const s = await ort.InferenceSession.create(url, { executionProviders: ["wasm"] });
+    await s.run({ [girdiAdi]: bos() });
+    return [s, "işlemci"];
+  }
+
+  const [tespit, tespitHiz] = await oturumAc(MODEL_URL, "pixel_values", [1, 3, GIRDI, GIRDI]);
+  const [poz, pozHiz] = await oturumAc(POZ_MODEL_URL, "input", [1, 3, Dusme.AYAR.POZ_H, Dusme.AYAR.POZ_W]);
+  hizlandirici = tespitHiz === pozHiz ? tespitHiz : `tespit: ${tespitHiz}, iskelet: ${pozHiz}`;
+  pozOturum = poz;
+  oturum = tespit; // en son atanır: durumGuncelle() "model hazır" kararını buna göre verir
+}
+
+// Kişi kutusunun çevresinden 192x256 kesit alıp RTMPose-t ile 17 vücut noktasını bulur.
+// Dönüş: [{ x, y, s }] video koordinatında (COCO nokta sırası).
+const pozTuval = document.createElement("canvas");
+pozTuval.width = Dusme.AYAR.POZ_W; pozTuval.height = Dusme.AYAR.POZ_H;
+const pozCtx = pozTuval.getContext("2d", { willReadFrequently: true });
+const POZ_ORT = [123.675, 116.28, 103.53], POZ_STD = [58.395, 57.12, 57.375]; // RTMPose'un RGB normalleştirmesi
+
+async function pozBul(video, kutu) {
+  const W = Dusme.AYAR.POZ_W, H = Dusme.AYAR.POZ_H;
+  const kesit = Dusme.pozKesiti(kutu);
+  pozCtx.fillStyle = "#000";
+  pozCtx.fillRect(0, 0, W, H); // kesitin video dışına taşan kısmı siyah kalır
+  pozCtx.drawImage(video, kesit.x, kesit.y, kesit.w, kesit.h, 0, 0, W, H);
+  const d = pozCtx.getImageData(0, 0, W, H).data, n = W * H, f = new Float32Array(3 * n);
+  for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) f[c * n + i] = (d[4 * i + c] - POZ_ORT[c]) / POZ_STD[c];
+  const o = await pozOturum.run({ input: new ort.Tensor("float32", f, [1, 3, H, W]) });
+  return Dusme.pozCoz(o.simcc_x.data, o.simcc_y.data, kesit);
+}
+
+// kesit: kaynak videoda modelin bakacağı kare bölge { x, y, w, h }
+// turler: aranacak tespit türleri (ör. ["yaya", "arac"]). Dönüş: [{ x, y, w, h, skor, tur }]
+async function nesneleriBul(video, kesit, turler) {
+  tespitCtx.drawImage(video, kesit.x, kesit.y, kesit.w, kesit.h, 0, 0, GIRDI, GIRDI);
+  const d = tespitCtx.getImageData(0, 0, GIRDI, GIRDI).data;
+  const n = GIRDI * GIRDI, f = new Float32Array(3 * n);
+  for (let i = 0; i < n; i++) { f[i] = d[4 * i] / 255; f[n + i] = d[4 * i + 1] / 255; f[2 * n + i] = d[4 * i + 2] / 255; }
+  const o = await oturum.run({ pixel_values: new ort.Tensor("float32", f, [1, 3, GIRDI, GIRDI]) });
+  const L = o.logits.data, B = o.pred_boxes.data, adet = o.logits.dims[1], sinif = o.logits.dims[2];
+  const sonuc = [];
+  for (const tur of turler) {
+    const { siniflar, esik } = TURLER[tur];
+    const kutular = [];
+    for (let i = 0; i < adet; i++) {
+      let enYuksek = -Infinity;
+      for (const s of siniflar) enYuksek = Math.max(enYuksek, L[i * sinif + s]);
+      const skor = 1 / (1 + Math.exp(-enYuksek));
+      if (skor < esik) continue;
+      const cx = B[i * 4], cy = B[i * 4 + 1], w = B[i * 4 + 2], h = B[i * 4 + 3];
+      kutular.push({ x: kesit.x + (cx - w / 2) * kesit.w, y: kesit.y + (cy - h / 2) * kesit.h, w: w * kesit.w, h: h * kesit.h, skor, tur });
+    }
+    sonuc.push(...cakisanlariAt(kutular));
+  }
+  return sonuc;
+}
+
+function cakisanlariAt(kutular) {
+  const iou = (a, b) => {
+    const ix = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
+    const iy = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+    const kes = ix * iy;
+    return kes / (a.w * a.h + b.w * b.h - kes);
+  };
+  const kalan = [];
+  for (const k of kutular.sort((a, b) => b.skor - a.skor)) if (kalan.every(q => iou(k, q) < 0.6)) kalan.push(k);
+  return kalan;
+}
+
+// ---------------------------------------------------------------- Analiz döngüsü
+let analizSureleri = [];
+let pozSureleri = [];
+
+async function kameraAnaliz(k) {
+  const t = simdi();
+  const simdikiGri = griKare(k);
+  const hedef = t - GERI_SN;
+  const onceki = k.griTampon.filter(g => t - g.t >= 0.3).sort((a, b) => Math.abs(a.t - hedef) - Math.abs(b.t - hedef))[0];
+  if (!onceki) return;
+  const vw = k.video.videoWidth, vh = k.video.videoHeight;
+  const ox = GRI_W / vw, oy = GRI_H / vh;
+
+  // Yalnızca hareketli bölgelere bak; birden fazla bölge varsa her ziyarette sıradakine.
+  const kumeler = Yuruyus.hareketKumeleri(onceki.kare, simdikiGri)
+    .map(q => ({ x: q.x / ox, y: q.y / oy, w: q.w / ox, h: q.h / oy }));
+  // Yatan ve az önce hareket eden kişiler, sahnede hareket olmasa da izlenmeye devam eder
+  // (düşüp hareketsiz kalan kişi ancak böyle görülür). Bölgeler videonun içine sığdırılır ve
+  // hareketli bölgelerle birlikte kesitlere dönüştürülür: yakın olanlar aynı kesitte toplanır,
+  // böylece izlenen eski bir bölge yanındaki yeni hareketin sırasını kapmaz.
+  const izlenen = !secim.dusme ? [] : k.dusmeTakipci.izlenecekler(t).map(b => {
+    const x = Math.max(0, b.x), y = Math.max(0, b.y);
+    return { x, y, w: Math.min(vw, b.x + b.w) - x, h: Math.min(vh, b.y + b.h) - y };
+  }).filter(b => b.w > 0 && b.h > 0);
+  const adaylar = Yuruyus.kesitler([...kumeler, ...izlenen], vw, vh);
+  if (!adaylar.length) { k.sonAnaliz = simdi(); return; }
+  const kesit = adaylar[k.kesitSira++ % adaylar.length];
+  const turler = acikTurler();
+  // Düşme tespiti kişi kutularına ihtiyaç duyar; yaya tespiti kapalı olsa da kişiler aranır
+  const aranan = secim.dusme && !turler.includes("yaya") ? [...turler, "yaya"] : turler;
+
+  const bas = performance.now();
+  const kutular = await nesneleriBul(k.video, kesit, aranan);
+  analizSureleri = [...analizSureleri.slice(-19), performance.now() - bas];
+
+  for (const kutu of kutular) {
+    kutu.hareket = Yuruyus.hareketOrani(onceki.kare, simdikiGri, kutu, ox, oy);
+    kutu.hareketli = kutu.hareket >= Yuruyus.AYAR.HAREKET_ORANI;
+  }
+
+  // Düşme / bayılma: en güvenilir birkaç kişinin iskeleti çıkarılır, duruşu belirlenir
+  if (secim.dusme) {
+    const tumKisiler = Dusme.icIceleriAt(kutular.filter(q => q.tur === "yaya")); // skora göre sıralı
+    const kisiler = tumKisiler.slice(0, POZ_EN_FAZLA);
+    const gozlemler = [];
+    for (const q of kisiler) {
+      const pb = performance.now();
+      q.noktalar = await pozBul(k.video, q);
+      pozSureleri = [...pozSureleri.slice(-19), performance.now() - pb];
+      const d = Dusme.durumBul(q.noktalar, q);
+      q.durum = d.durum; q.aci = d.aci;
+      gozlemler.push({ kutu: q, durum: d.durum, kaynak: d.kaynak, hareket: q.hareket });
+    }
+    // Kesitteki herkese bakıldıysa, orada olması gerekip bulunamayan kişiler "kayıp" sayılır
+    const bolge = tumKisiler.length <= POZ_EN_FAZLA ? kesit : null;
+    for (const olay of k.dusmeTakipci.guncelle(t, gozlemler, bolge)) alarmEkle(k, olay.tur);
+  }
+  // Duran araçlar (park etmiş, ışıkta bekleyen) gösterilmez; duran kişiler sarı kutuyla gösterilir.
+  k.sonKutular = kutular.filter(q => q.tur === "yaya" || q.hareketli);
+  k.sonKesit = kesit;
+  k.sonAnaliz = simdi();
+  ciz(k);
+  for (const tur of turler) {
+    const yeniler = k.takipciler[tur].guncelle(t, kutular.filter(q => q.tur === tur && q.hareketli));
+    for (const a of yeniler) alarmEkle(k, tur);
+  }
+}
+
+async function analizDongusu() {
+  let sira = 0;
+  for (;;) {
+    const t = simdi();
+    if (!analizAcik()) { await bekle(300); continue; }
+    let secilen = null;
+    for (let i = 0; i < kameralar.length; i++) {
+      const k = kameralar[(sira + i) % kameralar.length];
+      // Sahnede hareket yoksa da izlenen kişi (yatan ya da az önce hareket eden) varsa saniyede bir bakılır
+      const hareketVar = t - k.sonHareket < AKTIF_SN;
+      const izlenenVar = secim.dusme && k.dusmeTakipci.izlenecekler(t).length > 0;
+      if (k.islenir && oynuyor(k) && (hareketVar || izlenenVar) && t - k.sonAnaliz >= (hareketVar ? 0.5 : 1) && k.griTampon.length >= 3) {
+        secilen = k; sira = (sira + i + 1) % kameralar.length; break;
+      }
+    }
+    if (!secilen) { await bekle(300); continue; }
+    try { await kameraAnaliz(secilen); } catch (e) { console.error("Analiz hatası:", e); await bekle(1000); }
+    durumGuncelle();
+    await bekle(0);
+  }
+}
+
+function durumGuncelle() {
+  if (!oturum) return; // model henüz yüklenmedi; yükleme mesajı kalsın
+  analizDurum.className = "";
+  if (!analizAcik()) { analizDurum.textContent = "Analiz duraklatıldı · en az bir tespit seçeneğini işaretleyin"; return; }
+  const secili = kameralar.filter(k => k.islenir);
+  if (!secili.length) { analizDurum.textContent = "Analiz duraklatıldı · en az bir kamera seçin"; return; }
+  const ortalama = d => d.reduce((a, b) => a + b, 0) / (d.length || 1);
+  const aktif = secili.filter(k => simdi() - k.sonHareket < AKTIF_SN).length;
+  const adlar = [...acikTurler().map(t => TURLER[t].etiket), ...(secim.dusme ? ["Düşme/bayılma"] : [])];
+  const poz = secim.dusme && pozSureleri.length ? ` · iskelet kişi başına ~${Math.round(ortalama(pozSureleri))} ms` : "";
+  analizDurum.textContent = `${adlar.join(" + ")} analizi çalışıyor (${hizlandirici}) · kare başına ~${Math.round(ortalama(analizSureleri))} ms${poz} · işlenen ${secili.length} kameradan hareketli: ${aktif}`;
+}
+
+// ---------------------------------------------------------------- Çizim
+function ciz(k) {
+  const c = k.katman, v = k.video;
+  const oran = window.devicePixelRatio || 1;
+  c.width = Math.round(c.clientWidth * oran); c.height = Math.round(c.clientHeight * oran);
+  const ctx = c.getContext("2d");
+  ctx.clearRect(0, 0, c.width, c.height);
+  if (!v.videoWidth) return;
+  const olcek = Math.min(c.width / v.videoWidth, c.height / v.videoHeight);
+  const dx = (c.width - v.videoWidth * olcek) / 2, dy = (c.height - v.videoHeight * olcek) / 2;
+  ctx.font = `${12 * oran}px system-ui`;
+  if (k.sonKesit) { // modelin son baktığı bölge
+    const s = k.sonKesit;
+    ctx.strokeStyle = "rgba(96, 165, 250, 0.6)";
+    ctx.lineWidth = 1 * oran;
+    ctx.setLineDash([2 * oran, 4 * oran]);
+    ctx.strokeRect(dx + s.x * olcek, dy + s.y * olcek, s.w * olcek, s.h * olcek);
+  }
+  for (const q of k.sonKutular) {
+    const x = dx + q.x * olcek, y = dy + q.y * olcek, w = q.w * olcek, h = q.h * olcek;
+    const tur = TURLER[q.tur];
+    const yatiyor = q.durum === "yatiyor";
+    ctx.strokeStyle = yatiyor ? "#c084fc" : q.hareketli ? tur.renk : "#facc15";
+    ctx.lineWidth = (q.hareketli || yatiyor ? 2.5 : 1.5) * oran;
+    ctx.setLineDash(q.hareketli || yatiyor ? [] : [4 * oran, 3 * oran]);
+    ctx.strokeRect(x, y, w, h);
+    ctx.fillStyle = ctx.strokeStyle;
+    ctx.fillText(yatiyor ? "yatıyor" : q.hareketli ? tur.yazi : "insan", x, Math.max(12 * oran, y - 3 * oran));
+    if (q.noktalar) { // vücut iskeleti
+      ctx.setLineDash([]);
+      ctx.lineWidth = 2 * oran;
+      ctx.strokeStyle = yatiyor ? "#c084fc" : "#22d3ee";
+      for (const [a, b] of Dusme.ISKELET) {
+        const p = q.noktalar[a], r = q.noktalar[b];
+        if (p.s < Dusme.AYAR.NOKTA_ESIK || r.s < Dusme.AYAR.NOKTA_ESIK) continue;
+        ctx.beginPath();
+        ctx.moveTo(dx + p.x * olcek, dy + p.y * olcek);
+        ctx.lineTo(dx + r.x * olcek, dy + r.y * olcek);
+        ctx.stroke();
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------- Alarm listesi
+const alarmListesi = document.getElementById("alarmListesi");
+const alarmSayisi = document.getElementById("alarmSayisi");
+const bosMesaj = document.getElementById("bosMesaj");
+let toplamAlarm = 0;
+const aracSatirlari = new Map(); // "kamera|SS:DD" -> { li, adet }: aynı dakikadaki araçlar tek satırda sayılır
+
+function vurgula(li) { li.classList.remove("yeni"); void li.offsetWidth; li.classList.add("yeni"); }
+
+function alarmEkle(k, tur = "yaya") {
+  const saatYazi = new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+  alarmSayisi.textContent = ++toplamAlarm;
+  bosMesaj.hidden = true;
+
+  const anahtar = k.akis + "|" + saatYazi;
+  const mevcut = tur === "arac" && aracSatirlari.get(anahtar);
+  if (mevcut && mevcut.li.isConnected) {
+    mevcut.adet++;
+    mevcut.adetEl.textContent = ` · ${mevcut.adet} araç`;
+    vurgula(mevcut.li);
+    return;
+  }
+
+  const li = document.createElement("li");
+  const saat = document.createElement("span");
+  saat.className = "saat";
+  saat.textContent = saatYazi;
+  const rozet = document.createElement("span");
+  rozet.className = "tur " + tur;
+  rozet.textContent = (TURLER[tur] || OLAYLAR[tur]).etiket;
+  const kamera = document.createElement("span");
+  kamera.textContent = k.ad;
+  li.append(saat, rozet, kamera);
+  if (tur === "arac") {
+    const adetEl = document.createElement("span");
+    adetEl.className = "adet";
+    kamera.append(adetEl);
+    aracSatirlari.set(anahtar, { li, adet: 1, adetEl });
+  }
+  alarmListesi.prepend(li);
+  vurgula(li);
+  while (alarmListesi.children.length > 200) alarmListesi.lastChild.remove();
+  if (aracSatirlari.size > 300) for (const [a, s] of aracSatirlari) if (!s.li.isConnected) aracSatirlari.delete(a);
+}
+
+// ---------------------------------------------------------------- Test videosu
+// Kendi videonuzla (ör. canlandırılmış düşme kaydı) denemek için. Video listenin başına
+// eklenir, işlenir ve başa sararak oynar. Adres çubuğundan da verilebilir: ?video=klasor/dosya.mp4
+const secDusme = document.getElementById("secDusme");
+let testUrl = null;
+
+function testVideosuAc(ad, url) {
+  const eski = kameralar.findIndex(q => q.test);
+  if (eski >= 0) { // önceki test videosunu kaldır
+    const k = kameralar[eski];
+    k.video.pause(); k.video.removeAttribute("src"); k.video.load();
+    k.kart.remove(); k.etiket.remove();
+    kameralar.splice(eski, 1);
+  }
+  if (testUrl && testUrl.startsWith("blob:")) URL.revokeObjectURL(testUrl);
+  testUrl = url;
+  kameralar.unshift(kur({ ad: "Test videosu: " + ad, akis: "test", dosya: url, test: true }));
+  kameraSecimi.querySelector(".etiket").after(kameralar[0].etiket); // onay kutusu da başa
+  if (!secim.dusme) { secim.dusme = true; secDusme.checked = true; } // test videosu düşme denemesi içindir
+  durumGuncelle();
+}
+document.getElementById("testVideo").addEventListener("change", e => {
+  const dosya = e.target.files[0];
+  if (dosya) testVideosuAc(dosya.name, URL.createObjectURL(dosya));
+});
+const videoParametresi = new URLSearchParams(location.search).get("video");
+if (videoParametresi) testVideosuAc(videoParametresi.split("/").pop(), videoParametresi);
+
+// ---------------------------------------------------------------- Başlat
+analizDurum.textContent = "Yapay zekâ modeli yükleniyor…";
+modeliYukle()
+  .then(() => {
+    document.getElementById("yukleniyor").hidden = true;
+    analizDurum.textContent = "Model hazır, hareket bekleniyor…"; durumGuncelle(); analizDongusu();
+  })
+  .catch(e => {
+    console.error(e);
+    document.getElementById("yukleniyor").hidden = true;
+    analizDurum.className = "hata";
+    analizDurum.textContent = location.protocol === "file:"
+      ? "Analiz başlatılamadı: sayfa bir web sunucusu üzerinden açılmalı (dosyaya çift tıklayarak değil)."
+      : "Analiz başlatılamadı: " + e.message;
+  });
+</script>
+</body>
+</html>

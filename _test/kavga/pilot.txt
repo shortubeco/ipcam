@@ -1,0 +1,6 @@
+itu-fi001 _test/kavga/itu/fight/fi001.mp4
+itu-fi002 _test/kavga/itu/fight/fi002.mp4
+itu-fi003 _test/kavga/itu/fight/fi003.mp4
+itu-nofi001 _test/kavga/itu/noFight/nofi001.mp4
+itu-nofi002 _test/kavga/itu/noFight/nofi002.mp4
+itu-nofi003 _test/kavga/itu/noFight/nofi003.mp4
