@@ -2,6 +2,7 @@
 
 Son güncelleme: 17 Kasım 2026. Bir sonraki oturumda kaldığımız yerden devam etmek için.
 **18 Kasım 2026:** Kullanıcı "biten 50 klip yeterli" dedi; kalan 129 klip koşulmayacak, ölçüm `s.jsonl` (50 klip) ile yapılacak. Kullanıcı mevcut sayfayı paylaşımlı hostinge yüklemek istedi. Yükleme paketi hazırlandı: `C:\claude-lessons\ipcam-site.zip` (39,9 MB, 14 dosya, yollar `/` ile). Kavga işi sayfada yok, yalnızca `_test/` araçlarında. Kullanıcı yükleyince canlı adres ve sunucu türü sorulacak, site kontrol edilecek.
+**1 Aralık 2026:** Proje GitHub'a gönderildi: https://github.com/shortubeco/ipcam (public, `main`). Veri setleri, ölçüm çıktıları ve D-FINE s/m modelleri `.gitignore` ile dışarıda; `_test/` içinden yalnızca betikler, listeler ve `dusme-sahte.webm` repoda.
 Önceki kalınan yer (17 Kasım 2026, gece): 3a, kavga tespiti. D-FINE s ile iskelet çıkarma koşusu bilerek durduruldu. 179 klibin 50'si bitti ve `_test/kavga/s.jsonl` dosyasında; kalan 129 klip `_test/kavga/s-kalan.txt` dosyasında.
 
 Sonraki oturumda sırasıyla:
